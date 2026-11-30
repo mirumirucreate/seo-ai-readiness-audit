@@ -2,17 +2,17 @@
 <rss version="2.0">
   <channel>
     <title>Sample Podcast (test feed)</title>
-    <link>https://github.com/myunsd0417-creator/seo-ai-readiness-audit</link>
+    <link>https://github.com/mirumirucreate/seo-ai-readiness-audit</link>
     <description>A tiny test feed with two short synthetic episodes, used as default input for the transcriber Actor.</description>
     <item>
       <title>Episode 2: Japanese sample</title>
       <pubDate>Mon, 09 Nov 2026 09:00:00 +0900</pubDate>
-      <enclosure url="https://raw.githubusercontent.com/myunsd0417-creator/seo-ai-readiness-audit/main/samples/sample-ja.mp3" type="audio/mpeg" length="0"/>
+      <enclosure url="https://raw.githubusercontent.com/mirumirucreate/seo-ai-readiness-audit/main/samples/sample-ja.mp3" type="audio/mpeg" length="0"/>
     </item>
     <item>
       <title>Episode 1: English sample</title>
       <pubDate>Sun, 08 Nov 2026 09:00:00 +0900</pubDate>
-      <enclosure url="https://raw.githubusercontent.com/myunsd0417-creator/seo-ai-readiness-audit/main/samples/sample-en.mp3" type="audio/mpeg" length="0"/>
+      <enclosure url="https://raw.githubusercontent.com/mirumirucreate/seo-ai-readiness-audit/main/samples/sample-en.mp3" type="audio/mpeg" length="0"/>
     </item>
   </channel>
 </rss>

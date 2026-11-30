@@ -4,7 +4,7 @@
 import { readFileSync, writeFileSync, existsSync, readdirSync, copyFileSync } from 'node:fs';
 import { execSync } from 'node:child_process';
 
-const BASE = 'https://myunsd0417-creator.github.io/seo-ai-readiness-audit/';
+const BASE = 'https://mirumirucreate.github.io/seo-ai-readiness-audit/';
 const today = process.env.TODAY_OVERRIDE || new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Tokyo' }).format(new Date());
 
 const esc = (s) => s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');

@@ -45,7 +45,7 @@
   },
   {
     "date": "2026-11-18",
-    "text": "Blocking AI training bots (GPTBot, ClaudeBot) is a policy choice. Blocking AI search bots (OAI-SearchBot, Claude-SearchBot, PerplexityBot) removes you from AI answers. Short guide on telling them apart:\nhttps://myunsd0417-creator.github.io/seo-ai-readiness-audit/ai-crawler-robots-txt-check.html"
+    "text": "Blocking AI training bots (GPTBot, ClaudeBot) is a policy choice. Blocking AI search bots (OAI-SearchBot, Claude-SearchBot, PerplexityBot) removes you from AI answers. Short guide on telling them apart:\nhttps://mirumirucreate.github.io/seo-ai-readiness-audit/ai-crawler-robots-txt-check.html"
   },
   {
     "date": "2026-11-19",
@@ -89,7 +89,7 @@
   },
   {
     "date": "2026-11-29",
-    "text": "\"Why did our traffic from ChatGPT drop?\" Start with robots.txt. This 2-minute check shows which line blocks AI search and which only blocks training:\nhttps://myunsd0417-creator.github.io/seo-ai-readiness-audit/ai-crawler-robots-txt-check.html\n\n#SEO #GEO"
+    "text": "\"Why did our traffic from ChatGPT drop?\" Start with robots.txt. This 2-minute check shows which line blocks AI search and which only blocks training:\nhttps://mirumirucreate.github.io/seo-ai-readiness-audit/ai-crawler-robots-txt-check.html\n\n#SEO #GEO"
   },
   {
     "date": "2026-11-30",
@@ -105,7 +105,7 @@
   },
   {
     "date": "2026-12-03",
-    "text": "Noindex hides in two places: the meta robots tag and the X-Robots-Tag HTTP header. The page still opens fine, so nobody notices. 2-minute check for both:\nhttps://myunsd0417-creator.github.io/seo-ai-readiness-audit/noindex-check.html\n\n#SEO"
+    "text": "Noindex hides in two places: the meta robots tag and the X-Robots-Tag HTTP header. The page still opens fine, so nobody notices. 2-minute check for both:\nhttps://mirumirucreate.github.io/seo-ai-readiness-audit/noindex-check.html\n\n#SEO"
   },
   {
     "date": "2026-12-04",
@@ -137,7 +137,7 @@
   },
   {
     "date": "2026-12-14",
-    "text": "New guide: check Core Web Vitals for many pages at once. LCP, INP and CLS thresholds, why lab tests show TBT instead of INP, and a simple routine: one URL per template, mobile first. https://myunsd0417-creator.github.io/seo-ai-readiness-audit/core-web-vitals-bulk-check.html\n\n#SEO #WebPerf"
+    "text": "New guide: check Core Web Vitals for many pages at once. LCP, INP and CLS thresholds, why lab tests show TBT instead of INP, and a simple routine: one URL per template, mobile first. https://mirumirucreate.github.io/seo-ai-readiness-audit/core-web-vitals-bulk-check.html\n\n#SEO #WebPerf"
   },
   {
     "date": "2026-12-17",
@@ -145,26 +145,26 @@
   },
   {
     "date": "2026-12-21",
-    "text": "New guide: podcast transcripts for SEO. Search engines and AI assistants can't use audio alone. Give each episode its own page with a summary, headings and the full transcript. https://myunsd0417-creator.github.io/seo-ai-readiness-audit/podcast-transcripts-seo.html\n\n#SEO #Podcast"
+    "text": "New guide: podcast transcripts for SEO. Search engines and AI assistants can't use audio alone. Give each episode its own page with a summary, headings and the full transcript. https://mirumirucreate.github.io/seo-ai-readiness-audit/podcast-transcripts-seo.html\n\n#SEO #Podcast"
   },
   {
     "date": "2026-12-24",
-    "text": "New guide: getting blocked while scraping? What 403, 429 and CAPTCHAs mean, what to try first for free, and when proxies are actually worth it. https://myunsd0417-creator.github.io/seo-ai-readiness-audit/scraping-blocked-proxies.html\n\n#WebScraping"
+    "text": "New guide: getting blocked while scraping? What 403, 429 and CAPTCHAs mean, what to try first for free, and when proxies are actually worth it. https://mirumirucreate.github.io/seo-ai-readiness-audit/scraping-blocked-proxies.html\n\n#WebScraping"
   },
   {
     "date": "2026-12-28",
-    "text": "New guide: a website migration SEO checklist. Map every old URL to a new one with a 301, remove staging noindex on launch day, check canonicals and the sitemap, and compare with a baseline for weeks. https://myunsd0417-creator.github.io/seo-ai-readiness-audit/site-migration-seo-checklist.html\n\n#SEO"
+    "text": "New guide: a website migration SEO checklist. Map every old URL to a new one with a 301, remove staging noindex on launch day, check canonicals and the sitemap, and compare with a baseline for weeks. https://mirumirucreate.github.io/seo-ai-readiness-audit/site-migration-seo-checklist.html\n\n#SEO"
   },
   {
     "date": "2027-01-04",
-    "text": "New guide: canonical tags in two minutes. Absolute URL, live domain, pointing to a page that loads with no redirect and no noindex. And never point every page to the home page. https://myunsd0417-creator.github.io/seo-ai-readiness-audit/canonical-tag-check.html\n\n#SEO"
+    "text": "New guide: canonical tags in two minutes. Absolute URL, live domain, pointing to a page that loads with no redirect and no noindex. And never point every page to the home page. https://mirumirucreate.github.io/seo-ai-readiness-audit/canonical-tag-check.html\n\n#SEO"
   },
   {
     "date": "2027-01-11",
-    "text": "New guide: finding and fixing broken links. Fix navigation and top pages first, redirect old URLs that other sites link to, and don't send every missing page to the home page. https://myunsd0417-creator.github.io/seo-ai-readiness-audit/broken-links-check.html\n\n#SEO"
+    "text": "New guide: finding and fixing broken links. Fix navigation and top pages first, redirect old URLs that other sites link to, and don't send every missing page to the home page. https://mirumirucreate.github.io/seo-ai-readiness-audit/broken-links-check.html\n\n#SEO"
   },
   {
     "date": "2027-01-18",
-    "text": "New guide: Japanese OCR for scanned PDFs, receipts and invoices. Check for a text layer first, scan at 300 DPI, set vertical text correctly, and always check amounts by hand. https://myunsd0417-creator.github.io/seo-ai-readiness-audit/japanese-ocr-pdf-images.html\n\n#OCR #Japan"
+    "text": "New guide: Japanese OCR for scanned PDFs, receipts and invoices. Check for a text layer first, scan at 300 DPI, set vertical text correctly, and always check amounts by hand. https://mirumirucreate.github.io/seo-ai-readiness-audit/japanese-ocr-pdf-images.html\n\n#OCR #Japan"
   }
 ]
