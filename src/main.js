@@ -13,6 +13,7 @@
 // Pricing: pay per event — one "page-audited" event per audited page. No platform usage fees.
 import { Actor, log } from 'apify';
 import { CheerioCrawler, RequestQueue } from 'crawlee';
+import { load as cheerioLoad } from 'cheerio';
 
 await Actor.init();
 
@@ -169,6 +170,37 @@ function normalizeUrl(u) {
 let spendingLimitReached = false;
 let totalCharged = 0;
 
+// One "page-audited" charge. Returns true when the user's spending limit is reached.
+async function chargePage() {
+    const chargeResult = await Actor.charge({ eventName: 'page-audited' });
+    totalCharged++;
+    if (chargeResult?.eventChargeLimitReached) {
+        spendingLimitReached = true;
+        log.info('Spending limit reached — stopping.');
+        return true;
+    }
+    return false;
+}
+
+async function fetchPage(url) {
+    try {
+        const res = await fetch(url, {
+            redirect: 'follow',
+            signal: AbortSignal.timeout(20000),
+            headers: {
+                'user-agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0 Safari/537.36',
+                accept: 'text/html,application/xhtml+xml;q=0.9,*/*;q=0.8',
+                'accept-language': 'en-US,en;q=0.8,ja;q=0.6',
+            },
+        });
+        const type = res.headers.get('content-type') || '';
+        if (!res.ok || !/html/i.test(type)) return { ok: false, status: res.status };
+        return { ok: true, status: res.status, url: res.url || url, text: await res.text(), headers: Object.fromEntries(res.headers) };
+    } catch (e) {
+        return { ok: false, status: 0, error: e.message };
+    }
+}
+
 // ---------- audit one site ----------
 async function auditSite(siteUrl, index, role = 'site') {
     const isCompetitor = role === 'competitor';
@@ -216,146 +248,63 @@ async function auditSite(siteUrl, index, role = 'site') {
     const linkStatus = new Map(); // internal url -> status code
     const pageResults = [];
     const enqueued = new Set([normalizeUrl(siteUrl)]);
-    // A separate, unnamed-per-run queue for each site so sites never share crawl state.
-    const queue = await RequestQueue.open(`${role}-${index}-${Date.now()}`);
-
-    const crawler = new CheerioCrawler({
-        requestQueue: queue,
-        maxConcurrency: 5,
-        respectRobotsTxtFile: true,
-        requestHandlerTimeoutSecs: 60,
-        ignoreHttpErrorStatusCodes: [404, 410, 500, 502, 503],
-        async requestHandler({ request, $, response, enqueueLinks }) {
-            if (spendingLimitReached) return;
-            const url = request.loadedUrl || request.url;
-            const status = response.statusCode;
-            linkStatus.set(normalizeUrl(request.url), status);
-            if (status >= 400) return; // recorded as broken; not audited, not charged
-
-            const issues = [];
-            const codes = [];
-            let score = 100;
-            const add = (code, points, en, jp) => { score -= points; issues.push(t(en, jp)); codes.push(code); };
-
-            const title = $('head > title').first().text().trim();
-            const desc = $('meta[name="description"]').attr('content')?.trim() ?? '';
-            const h1s = $('h1');
-            const canonical = $('link[rel="canonical"]').attr('href');
-            const robotsMeta = ($('meta[name="robots"]').attr('content') || '').toLowerCase();
-            const robotsHeader = String(response.headers?.['x-robots-tag'] || '').toLowerCase();
-            const noindex = robotsMeta.includes('noindex') || robotsHeader.includes('noindex');
-            const lang = $('html').attr('lang');
-            const viewport = $('meta[name="viewport"]').length > 0;
-            const ogTitle = $('meta[property="og:title"]').length > 0;
-            const ogImage = $('meta[property="og:image"]').length > 0;
-            const siteName = $('meta[property="og:site_name"]').attr('content')?.trim() || '';
-            const schemaTypes = new Set();
-            $('script[type="application/ld+json"]').each((_, el) => {
-                try {
-                    const collect = (node) => {
-                        if (!node || typeof node !== 'object') return;
-                        if (Array.isArray(node)) { node.forEach(collect); return; }
-                        const tp = node['@type'];
-                        if (tp) (Array.isArray(tp) ? tp : [tp]).forEach((x) => schemaTypes.add(String(x)));
-                        if (node['@graph']) collect(node['@graph']);
-                    };
-                    collect(JSON.parse($(el).contents().text()));
-                } catch { /* invalid JSON-LD is reported as missing types */ }
-            });
-            const noAltImgs = $('img').filter((_, el) => $(el).attr('alt') === undefined);
-            const imgsNoAlt = noAltImgs.length;
-            const imagesWithoutAltSrc = noAltImgs.slice(0, 10).map((_, el) => {
-                try { return new URL($(el).attr('src') || $(el).attr('data-src') || '', url).href; } catch { return ''; }
-            }).get().filter(Boolean);
-            const bodyText = $('body').clone().find('script,style,noscript,svg').remove().end()
-                .text().replace(/\s+/g, ' ').trim();
-            const textLength = bodyText.length;
-            const h1Text = h1s.first().text().replace(/\s+/g, ' ').trim();
-            const h2s = $('h2').slice(0, 10).map((_, el) => $(el).text().replace(/\s+/g, ' ').trim()).get().filter(Boolean);
-
-            if (!title) add('missing-title', 15, 'Missing <title>', '<title>がありません');
-            else if (title.length < 10) add('title-too-short', 5, `Title too short (${title.length} chars)`, `タイトルが短すぎます（${title.length}文字）`);
-            else if (title.length > 65) add('title-too-long', 5, `Title too long (${title.length} chars)`, `タイトルが長すぎます（${title.length}文字）`);
-            if (!desc) add('missing-meta-description', 10, 'Missing meta description', 'meta descriptionがありません');
-            else if (desc.length > 160) add('meta-description-too-long', 3, `Meta description too long (${desc.length} chars)`, `meta descriptionが長すぎます（${desc.length}文字）`);
-            if (h1s.length === 0) add('missing-h1', 10, 'Missing H1', 'H1がありません');
-            else if (h1s.length > 1) add('multiple-h1', 3, `Multiple H1 tags (${h1s.length})`, `H1が複数あります（${h1s.length}個）`);
-            if (!canonical) add('missing-canonical', 5, 'Missing canonical link', 'canonicalタグがありません');
-            if (noindex) add('noindex', 20, 'Page is set to noindex', 'noindexが設定されています');
-            if (!lang) add('missing-lang', 3, 'Missing <html lang>', '<html lang>がありません');
-            if (!viewport) add('missing-viewport', 10, 'Missing mobile viewport meta', 'スマホ用viewport設定がありません');
-            if (!ogTitle || !ogImage) add('missing-og', 3, 'Missing Open Graph title/image', 'OGP（og:title / og:image）が不足しています');
-            if (!schemaTypes.size) add('no-structured-data', 5, 'No structured data (JSON-LD)', '構造化データ（JSON-LD）がありません');
-            if (imgsNoAlt > 0) add('images-without-alt', Math.min(10, imgsNoAlt * 2), `${imgsNoAlt} image(s) without alt text`, `alt属性のない画像が${imgsNoAlt}枚あります`);
-            if (textLength < 300) add('thin-content', 5, 'Thin content (very little text)', '本文が非常に少ないページです');
-
-            const outLinks = [];
-            $('a[href]').each((_, el) => {
-                try {
-                    const u = new URL($(el).attr('href'), url);
-                    if (/^https?:$/.test(u.protocol)) { u.hash = ''; outLinks.push(u.href); }
-                } catch { /* ignore malformed */ }
-            });
-
-            pageResults.push({
-                site: origin,
-                url,
-                status,
-                score: Math.max(0, score),
-                title,
-                titleLength: title.length,
-                metaDescription: desc,
-                metaDescriptionLength: desc.length,
-                h1Count: h1s.length,
-                h1Text,
-                h2s,
-                imagesWithoutAlt: imgsNoAlt,
-                imagesWithoutAltSrc,
-                textExcerpt: bodyText.slice(0, 1500),
-                hasOpenGraph: ogTitle && ogImage,
-                htmlLang: lang || '',
-                role,
-                hasCanonical: !!canonical,
-                noindex,
-                structuredDataTypes: [...schemaTypes],
-                textLength,
-                issues,
-                codes,
-                siteName,
-                internalLinks: outLinks.filter((l) => new URL(l).host === host),
-                externalLinks: outLinks.filter((l) => new URL(l).host !== host),
-            });
-
-            // Pay per event: one charge per audited page. Stops when the user's spending limit is reached.
-            const chargeResult = await Actor.charge({ eventName: 'page-audited' });
-            totalCharged++;
-            if (chargeResult?.eventChargeLimitReached) {
-                spendingLimitReached = true;
-                log.info('Spending limit reached — stopping.');
-                await crawler.autoscaledPool?.abort();
-                return;
+    if (isCompetitor && pageLimit === 1) {
+        // Lightweight path for comparing many competitors: one page, no crawler instance.
+        if (!spendingLimitReached && !isSiteBlocked(robotsGroups, '*').blocked) {
+            const r = await fetchPage(siteUrl);
+            if (r.ok) {
+                pageResults.push(analyzePage(cheerioLoad(r.text), r.url, r.status, r.headers, role, origin, host));
+                await chargePage();
+            } else {
+                log.warning(`Competitor not reachable: ${siteUrl} (HTTP ${r.status || r.error})`);
             }
+        }
+    } else {
+        // A separate, unnamed-per-run queue for each site so sites never share crawl state.
+        const queue = await RequestQueue.open(`${role}-${index}-${Date.now()}`);
 
-            // Cap the crawl at maxPages unique URLs for this site.
-            await enqueueLinks({
-                strategy: 'same-hostname',
-                transformRequestFunction: (req) => {
-                    const key = normalizeUrl(req.url);
-                    if (enqueued.has(key)) return req;
-                    if (enqueued.size >= pageLimit) return false;
-                    enqueued.add(key);
-                    return req;
-                },
-            });
-        },
-        failedRequestHandler({ request }, error) {
-            linkStatus.set(normalizeUrl(request.url), 0);
-            log.warning(`Failed: ${request.url} — ${error.message}`);
-        },
-    });
+        const crawler = new CheerioCrawler({
+            requestQueue: queue,
+            maxConcurrency: 5,
+            respectRobotsTxtFile: true,
+            requestHandlerTimeoutSecs: 60,
+            ignoreHttpErrorStatusCodes: [404, 410, 500, 502, 503],
+            async requestHandler({ request, $, response, enqueueLinks }) {
+                if (spendingLimitReached) return;
+                const url = request.loadedUrl || request.url;
+                const status = response.statusCode;
+                linkStatus.set(normalizeUrl(request.url), status);
+                if (status >= 400) return; // recorded as broken; not audited, not charged
 
-    await crawler.run([siteUrl]);
-    await queue.drop().catch(() => {});
+                pageResults.push(analyzePage($, url, status, response.headers, role, origin, host));
+
+                // Pay per event: one charge per audited page. Stops when the user's spending limit is reached.
+                if (await chargePage()) {
+                    await crawler.autoscaledPool?.abort();
+                    return;
+                }
+
+                // Cap the crawl at maxPages unique URLs for this site.
+                await enqueueLinks({
+                    strategy: 'same-hostname',
+                    transformRequestFunction: (req) => {
+                        const key = normalizeUrl(req.url);
+                        if (enqueued.has(key)) return req;
+                        if (enqueued.size >= pageLimit) return false;
+                        enqueued.add(key);
+                        return req;
+                    },
+                });
+            },
+            failedRequestHandler({ request }, error) {
+                linkStatus.set(normalizeUrl(request.url), 0);
+                log.warning(`Failed: ${request.url} — ${error.message}`);
+            },
+        });
+
+        await crawler.run([siteUrl]);
+        await queue.drop().catch(() => {});
+    }
 
     // broken links
     const brokenInternal = [...linkStatus].filter(([, s]) => s >= 400 || s === 0);
@@ -522,6 +471,102 @@ async function auditSite(siteUrl, index, role = 'site') {
     return { summary, pageResults, llmsTxtDraft, host, role };
 }
 
+function analyzePage($, url, status, headers, role, origin, host) {
+    const issues = [];
+    const codes = [];
+    let score = 100;
+    const add = (code, points, en, jp) => { score -= points; issues.push(t(en, jp)); codes.push(code); };
+
+    const title = $('head > title').first().text().trim();
+    const desc = $('meta[name="description"]').attr('content')?.trim() ?? '';
+    const h1s = $('h1');
+    const canonical = $('link[rel="canonical"]').attr('href');
+    const robotsMeta = ($('meta[name="robots"]').attr('content') || '').toLowerCase();
+    const robotsHeader = String(headers?.['x-robots-tag'] || '').toLowerCase();
+    const noindex = robotsMeta.includes('noindex') || robotsHeader.includes('noindex');
+    const lang = $('html').attr('lang');
+    const viewport = $('meta[name="viewport"]').length > 0;
+    const ogTitle = $('meta[property="og:title"]').length > 0;
+    const ogImage = $('meta[property="og:image"]').length > 0;
+    const siteName = $('meta[property="og:site_name"]').attr('content')?.trim() || '';
+    const schemaTypes = new Set();
+    $('script[type="application/ld+json"]').each((_, el) => {
+        try {
+            const collect = (node) => {
+                if (!node || typeof node !== 'object') return;
+                if (Array.isArray(node)) { node.forEach(collect); return; }
+                const tp = node['@type'];
+                if (tp) (Array.isArray(tp) ? tp : [tp]).forEach((x) => schemaTypes.add(String(x)));
+                if (node['@graph']) collect(node['@graph']);
+            };
+            collect(JSON.parse($(el).contents().text()));
+        } catch { /* invalid JSON-LD is reported as missing types */ }
+    });
+    const noAltImgs = $('img').filter((_, el) => $(el).attr('alt') === undefined);
+    const imgsNoAlt = noAltImgs.length;
+    const imagesWithoutAltSrc = noAltImgs.slice(0, 10).map((_, el) => {
+        try { return new URL($(el).attr('src') || $(el).attr('data-src') || '', url).href; } catch { return ''; }
+    }).get().filter(Boolean);
+    const bodyText = $('body').clone().find('script,style,noscript,svg').remove().end()
+        .text().replace(/\s+/g, ' ').trim();
+    const textLength = bodyText.length;
+    const h1Text = h1s.first().text().replace(/\s+/g, ' ').trim();
+    const h2s = $('h2').slice(0, 10).map((_, el) => $(el).text().replace(/\s+/g, ' ').trim()).get().filter(Boolean);
+
+    if (!title) add('missing-title', 15, 'Missing <title>', '<title>がありません');
+    else if (title.length < 10) add('title-too-short', 5, `Title too short (${title.length} chars)`, `タイトルが短すぎます（${title.length}文字）`);
+    else if (title.length > 65) add('title-too-long', 5, `Title too long (${title.length} chars)`, `タイトルが長すぎます（${title.length}文字）`);
+    if (!desc) add('missing-meta-description', 10, 'Missing meta description', 'meta descriptionがありません');
+    else if (desc.length > 160) add('meta-description-too-long', 3, `Meta description too long (${desc.length} chars)`, `meta descriptionが長すぎます（${desc.length}文字）`);
+    if (h1s.length === 0) add('missing-h1', 10, 'Missing H1', 'H1がありません');
+    else if (h1s.length > 1) add('multiple-h1', 3, `Multiple H1 tags (${h1s.length})`, `H1が複数あります（${h1s.length}個）`);
+    if (!canonical) add('missing-canonical', 5, 'Missing canonical link', 'canonicalタグがありません');
+    if (noindex) add('noindex', 20, 'Page is set to noindex', 'noindexが設定されています');
+    if (!lang) add('missing-lang', 3, 'Missing <html lang>', '<html lang>がありません');
+    if (!viewport) add('missing-viewport', 10, 'Missing mobile viewport meta', 'スマホ用viewport設定がありません');
+    if (!ogTitle || !ogImage) add('missing-og', 3, 'Missing Open Graph title/image', 'OGP（og:title / og:image）が不足しています');
+    if (!schemaTypes.size) add('no-structured-data', 5, 'No structured data (JSON-LD)', '構造化データ（JSON-LD）がありません');
+    if (imgsNoAlt > 0) add('images-without-alt', Math.min(10, imgsNoAlt * 2), `${imgsNoAlt} image(s) without alt text`, `alt属性のない画像が${imgsNoAlt}枚あります`);
+    if (textLength < 300) add('thin-content', 5, 'Thin content (very little text)', '本文が非常に少ないページです');
+
+    const outLinks = [];
+    $('a[href]').each((_, el) => {
+        try {
+            const u = new URL($(el).attr('href'), url);
+            if (/^https?:$/.test(u.protocol)) { u.hash = ''; outLinks.push(u.href); }
+        } catch { /* ignore malformed */ }
+    });
+
+    return {
+        site: origin,
+        url,
+        status,
+        score: Math.max(0, score),
+        title,
+        titleLength: title.length,
+        metaDescription: desc,
+        metaDescriptionLength: desc.length,
+        h1Count: h1s.length,
+        h1Text,
+        h2s,
+        imagesWithoutAlt: imgsNoAlt,
+        imagesWithoutAltSrc,
+        textExcerpt: bodyText.slice(0, 1500),
+        hasOpenGraph: ogTitle && ogImage,
+        htmlLang: lang || '',
+        role,
+        hasCanonical: !!canonical,
+        noindex,
+        structuredDataTypes: [...schemaTypes],
+        textLength,
+        issues,
+        codes,
+        siteName,
+        internalLinks: outLinks.filter((l) => new URL(l).host === host),
+        externalLinks: outLinks.filter((l) => new URL(l).host !== host),
+    };
+}
+
 // ---------- change detection ----------
 function diff(prev, cur) {
     const out = [];
@@ -599,7 +644,9 @@ if (competitors.length) {
             }
         }
     };
-    await Promise.all(Array.from({ length: Math.min(4, competitors.length) }, worker));
+    // Single-page comparisons are light, so several run at once; multi-page crawls run one at a time to stay within memory.
+    const parallel = (Number(pagesPerCompetitor) || 1) <= 1 ? 6 : 1;
+    await Promise.all(Array.from({ length: Math.min(parallel, competitors.length) }, worker));
 }
 const compResults = competitorResults.filter(Boolean);
 
