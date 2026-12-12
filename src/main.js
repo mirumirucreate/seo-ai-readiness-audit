@@ -181,8 +181,14 @@ async function auditSite(siteUrl, index, role = 'site') {
     const robotsGroups = robots.status === 200 ? parseRobots(robots.text) : [];
     const sitemapFromRobots = (robots.text.match(/^\s*sitemap:\s*(\S+)/gim) || [])
         .map((l) => l.replace(/^\s*sitemap:\s*/i, '').trim());
+    const basePath = new URL(siteUrl).pathname.replace(/\/[^/]*$/, '/');
     const sitemapUrl = sitemapFromRobots[0] || `${origin}/sitemap.xml`;
-    const sitemap = await fetchText(sitemapUrl);
+    let sitemap = await fetchText(sitemapUrl);
+    // Sites that live in a sub-folder (e.g. GitHub Pages project sites) often keep the sitemap there.
+    if (!(sitemap.status === 200 && /<urlset|<sitemapindex/i.test(sitemap.text)) && basePath !== '/') {
+        const alt = await fetchText(`${origin}${basePath}sitemap.xml`);
+        if (alt.status === 200 && /<urlset|<sitemapindex/i.test(alt.text)) sitemap = alt;
+    }
     const hasRobotsTxt = robots.status === 200;
     const hasSitemap = sitemap.status === 200 && /<urlset|<sitemapindex/i.test(sitemap.text);
     const llms = await fetchText(`${origin}/llms.txt`);
@@ -785,7 +791,7 @@ function buildPromptsFile(res, comparison) {
         out.push(`## ${s.site}`, '');
         if (s.robotsTxtFix) out.push(`### robots.txt`, '', '```', s.robotsTxtFix.trim(), '```', '');
         if (comparison && s.home) {
-            const top = comparison.rows.filter((x) => x.role === 'competitor' && x.homeTitle).slice(0, 10);
+            const top = comparison.rows.filter((x) => x.role === 'competitor' && x.status === 'ok' && x.homeTitle).slice(0, 10);
             if (top.length) {
                 out.push(`### ${t('Homepage vs. competitors', 'トップページ × 競合')}`, '', '```', [
                     t('You are an SEO copywriter. Here is my homepage and the homepages of my top competitors.', 'あなたはSEOコピーライターです。私のトップページと、上位の競合サイトのトップページです。'),
@@ -817,8 +823,9 @@ function buildComparison(own, comps) {
     const row = (s) => ({
         role: s.role === 'competitor' ? 'competitor' : 'you',
         site: s.site,
-        seoScore: s.siteScore,
-        aiReadinessScore: s.aiReadinessScore,
+        status: s.pagesAudited > 0 ? 'ok' : 'unreachable (blocked or down)',
+        seoScore: s.pagesAudited > 0 ? s.siteScore : null,
+        aiReadinessScore: s.pagesAudited > 0 ? s.aiReadinessScore : null,
         pagesAudited: s.pagesAudited,
         homeTitle: s.home?.title ?? '',
         homeTitleLength: s.home?.titleLength ?? 0,
@@ -836,16 +843,19 @@ function buildComparison(own, comps) {
         brokenInternalUrls: s.brokenInternalUrls.length,
         topIssues: s.topIssues.slice(0, 5).map((i) => i.issue),
     });
-    const rows = all.filter((s) => s.pagesAudited > 0).map(row).sort((a, b) => b.seoScore - a.seoScore || b.aiReadinessScore - a.aiReadinessScore);
-    rows.forEach((r, i) => { r.rank = i + 1; });
-    const cols = ['rank', 'role', 'site', 'seoScore', 'aiReadinessScore', 'pagesAudited', 'homeTitle', 'homeTitleLength', 'homeMetaDescription', 'homeMetaDescriptionLength', 'homeH1', 'homeH2s', 'homeTextLength', 'structuredDataTypes', 'hasOpenGraph', 'hasCanonical', 'hasLlmsTxt', 'hasSitemap', 'blockedAiSearchCrawlers', 'brokenInternalUrls', 'topIssues'];
+    const okRows = all.filter((s) => s.pagesAudited > 0).map(row).sort((a, b) => b.seoScore - a.seoScore || b.aiReadinessScore - a.aiReadinessScore);
+    okRows.forEach((r, i) => { r.rank = i + 1; });
+    const failed = all.filter((s) => !(s.pagesAudited > 0)).map(row);
+    failed.forEach((r) => { r.rank = null; });
+    const rows = [...okRows, ...failed];
+    const cols = ['rank', 'role', 'site', 'status', 'seoScore', 'aiReadinessScore', 'pagesAudited', 'homeTitle', 'homeTitleLength', 'homeMetaDescription', 'homeMetaDescriptionLength', 'homeH1', 'homeH2s', 'homeTextLength', 'structuredDataTypes', 'hasOpenGraph', 'hasCanonical', 'hasLlmsTxt', 'hasSitemap', 'blockedAiSearchCrawlers', 'brokenInternalUrls', 'topIssues'];
     const csv = `﻿${cols.join(',')}\n${rows.map((r) => cols.map((c) => csvCell(r[c])).join(',')).join('\n')}\n`;
 
     // What most competitors have that you don't
     const gaps = [];
-    const compRows = rows.filter((r) => r.role === 'competitor');
+    const compRows = okRows.filter((r) => r.role === 'competitor');
     const N = compRows.length;
-    for (const me of rows.filter((r) => r.role === 'you')) {
+    for (const me of okRows.filter((r) => r.role === 'you')) {
         const check = (has, en, jp) => {
             const k = compRows.filter(has).length;
             if (!has(me) && k > 0) gaps.push({ site: me.site, competitorsWithIt: k, competitors: N, message: t(`${k} of ${N} competitors ${en} — you don't`, `競合${N}社中${k}社が${jp}。あなたのサイトはまだです`) });
@@ -861,12 +871,15 @@ function buildComparison(own, comps) {
         if (N && me.homeTextLength < avgText * 0.5) {
             gaps.push({ site: me.site, message: t(`Your homepage has ${me.homeTextLength} characters of text; competitors average ${avgText}`, `トップページの本文が${me.homeTextLength}文字。競合の平均は${avgText}文字です`) });
         }
-        gaps.push({ site: me.site, message: t(`You rank #${me.rank} of ${rows.length} on SEO score`, `SEOスコアは${rows.length}サイト中${me.rank}位です`) });
+        gaps.push({ site: me.site, message: t(`You rank #${me.rank} of ${okRows.length} on SEO score`, `SEOスコアは${okRows.length}サイト中${me.rank}位です`) });
+    }
+    if (failed.length) {
+        gaps.push({ message: t(`${failed.length} competitor site(s) could not be audited (they block automated visits or were down)`, `${failed.length}件の競合サイトは診断できませんでした（自動アクセスをブロックしているか、表示できませんでした）`) });
     }
     return { rows, gaps, csv };
 }
 function renderComparison(c) {
-    const rows = c.rows.map((r) => `<tr class="${r.role === 'you' ? 'me' : ''}"><td>${r.rank}</td><td>${esc(r.site)}${r.role === 'you' ? ` <b>(${t('you', 'あなた')})</b>` : ''}</td><td>${r.seoScore}</td><td>${r.aiReadinessScore}</td><td>${r.hasLlmsTxt ? '✓' : '—'}</td><td>${r.structuredDataTypes.length ? '✓' : '—'}</td><td>${esc(r.homeTitle)}</td></tr>`).join('');
+    const rows = c.rows.map((r) => `<tr class="${r.role === 'you' ? 'me' : ''}"><td>${r.rank ?? '—'}</td><td>${esc(r.site)}${r.role === 'you' ? ` <b>(${t('you', 'あなた')})</b>` : ''}</td><td>${r.seoScore ?? '—'}</td><td>${r.aiReadinessScore ?? '—'}</td><td>${r.hasLlmsTxt ? '✓' : '—'}</td><td>${r.structuredDataTypes.length ? '✓' : '—'}</td><td>${esc(r.homeTitle)}</td></tr>`).join('');
     const gaps = c.gaps.map((g) => `<li>${esc(g.message)}</li>`).join('');
     return `<section><h1>${t('You vs. competitors', '競合との比較')}</h1>
 ${gaps ? `<ul>${gaps}</ul>` : ''}
