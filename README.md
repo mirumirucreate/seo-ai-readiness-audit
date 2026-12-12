@@ -1,4 +1,4 @@
-# SEO & AI Search Monitor: Audit, Competitor Comparison + Fix Prompts
+# SEO & AI Search Monitor: Competitor CSV + Fix Prompts
 
 [![Run on Apify](https://apify.com/ext/run-on-apify.png)](https://apify.com/mirumiru_miru17/seo-ai-readiness-audit)
 

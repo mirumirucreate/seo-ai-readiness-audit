@@ -1,7 +1,7 @@
 {
   "actorSpecification": 1,
   "name": "seo-ai-readiness-audit",
-  "title": "SEO & AI Search Monitor: Audit, Competitor Comparison + Fix Prompts",
+  "title": "SEO & AI Search Monitor: Competitor CSV + Fix Prompts",
   "description": "SEO and AI search (GEO) audits for your sites, compared with up to 100 competitors in one CSV. Ready-to-paste fixes (HTML, JSON-LD, robots.txt) and ChatGPT/Claude prompts for every page. Weekly change alerts, llms.txt. Pay per page.",
   "version": "0.4",
   "input": "./input_schema.json",
