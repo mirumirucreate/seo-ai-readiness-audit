@@ -1,4 +1,4 @@
-# SEO & AI Search Monitor: Weekly Audit, Alerts + llms.txt
+# SEO & AI Search Monitor: Audit, Competitor Comparison + Fix Prompts
 
 [![Run on Apify](https://apify.com/ext/run-on-apify.png)](https://apify.com/mirumiru_miru17/seo-ai-readiness-audit)
 
@@ -7,6 +7,32 @@
 Websites break quietly. A plugin update sets pages to `noindex`, a new robots.txt blocks ChatGPT and Perplexity, the sitemap disappears, links start returning 404. You usually find out weeks later, when traffic is already gone.
 
 This Actor audits your websites for **SEO** and **AI search readiness (GEO / AEO)** and, when you schedule it, **compares every run with the previous one** and alerts you only when something got worse.
+
+**New:** compare your site with **up to 100 competitors in one run** and export the table as **CSV**, and get **ready-to-paste fixes**: HTML, JSON-LD and robots.txt code, plus a **prompt for ChatGPT, Claude or Gemini** for every page, written from the page's real content.
+
+## Competitor comparison: 100 sites → one CSV
+
+Paste up to 100 competitor URLs into **Competitor websites**. In about a minute you get `COMPARISON.csv` (opens in Excel and Google Sheets), one row per site, ranked:
+
+| Column | What it shows |
+| --- | --- |
+| `rank`, `seoScore`, `aiReadinessScore` | Where you stand among all sites |
+| `homeTitle`, `homeMetaDescription`, `homeH1`, `homeH2s` | Exactly how each competitor positions itself |
+| `structuredDataTypes`, `hasOpenGraph`, `hasCanonical` | Technical SEO on the homepage |
+| `hasLlmsTxt`, `hasSitemap`, `blockedAiSearchCrawlers` | AI search readiness |
+| `homeTextLength`, `topIssues`, `status` | Content depth, main problems, and sites that block automated visits |
+
+You also get a short gap list, for example: *"60 of 88 competitors publish llms.txt — you don't"*, *"Your homepage has 1,258 characters of text; competitors average 9,267"*, *"You rank #84 of 89 on SEO score"*.
+
+## Fix prompts and ready-to-paste code
+
+For every page with problems, `FIX_PROMPTS.md` (and the `fixPrompt` / `fixSnippets` fields in the dataset) gives you:
+
+- **Code you can paste as is**: viewport, canonical, `<html lang>`, Open Graph tags, a JSON-LD block filled with the page's title, description and URL, and the exact `robots.txt` lines to let AI search crawlers in
+- **A prompt for ChatGPT, Claude or Gemini** that already contains the page's URL, title, description, headings, text excerpt and the problems found. It asks for 3 new titles, 2 meta descriptions, a JSON-LD block, alt text for the images without it, and an FAQ section that AI search engines can quote
+- **A homepage-vs-competitors prompt** with your competitors' titles, descriptions and H1s, to rewrite your homepage so it stands out
+
+No AI API key is needed. You paste the prompt into the AI tool you already use.
 
 - **SEO score (0–100)** with the exact issues on every page
 - **AI search readiness score (0–100)**: can ChatGPT, Claude, Perplexity and Gemini find and read the site?
@@ -67,6 +93,9 @@ From then on, every run tells you what changed since the last one. If nothing go
 | --- | --- |
 | `startUrls` | Websites to monitor. Only the same hostname is crawled for each. |
 | `maxPages` | Maximum pages per site (default 50). Also caps the cost. Keep it the same between runs. |
+| `competitorUrls` | Up to 100 competitor home pages to compare with in `COMPARISON.csv`. |
+| `pagesPerCompetitor` | Pages audited per competitor (default 1 = home page only). |
+| `generateFixPrompts` | Ready-to-paste fixes and AI prompts in `FIX_PROMPTS.md` (default on). |
 | `monitorChanges` | Compare with the previous run (default on). |
 | `alertWebhookUrl` | Slack / Discord / Make / Zapier / n8n / any JSON webhook. |
 | `alertOn` | `regressions` (default), `changes` or `always`. |
@@ -83,6 +112,8 @@ From then on, every run tells you what changed since the last one. If nothing go
 - **Dataset** — one row per page with `site`, `score`, `scoreChange`, `newIssues`, `issues`, `brokenLinks`.
 - **`SUMMARY`** — full site summary (an object with `sites` when you monitor more than one site).
 - **`llms.txt`** — upload it to the root of the site (`llms-<host>.txt` for each site when you monitor several).
+- **`COMPARISON.csv`** — you and every competitor in one ranked table (also as JSON in `COMPARISON`, with the gap list).
+- **`FIX_PROMPTS.md`** — ready-to-paste code and ChatGPT / Claude / Gemini prompts for each page with problems.
 
 Example `CHANGES` entry:
 
@@ -153,7 +184,11 @@ Daily tips on SEO and AI search: [follow on Bluesky](https://bsky.app/profile/mi
 - サイトマップや `llms.txt` が消えた
 - リンク切れが増えた、ページの点数が下がった
 
-こうした「気づかないうちに起きる事故」を毎週（毎日でも）チェックします。複数サイトを1回でまとめて監視できるので、制作会社・SEO会社のクライアント管理にも向いています。
+こうした「気づかないうちに起きる事故」を毎週（毎日でも）チェックします。
+
+**競合比較（最大100サイト → CSV）**：「Competitor websites」に競合のURLを最大100件まで貼ると、全サイトの順位・SEOスコア・AI検索スコア・トップページのタイトル／説明文／H1／H2・構造化データ・llms.txtの有無などを1つの表（COMPARISON.csv、Excel・Googleスプレッドシートで開けます）にまとめます。「競合88社中60社がllms.txtを公開。あなたはまだ」のような差分も出します。
+
+**改善プロンプトと修正コード**：問題のあるページごとに、そのまま貼れるHTML・JSON-LD・robots.txtの修正コードと、ChatGPT・Claude・Geminiに貼るだけのプロンプト（ページの実際のタイトル・見出し・本文・問題点入り）をFIX_PROMPTS.mdに出力します。複数サイトを1回でまとめて監視できるので、制作会社・SEO会社のクライアント管理にも向いています。
 
 **使い方（3ステップ）**
 1. 「Websites to monitor」にURLを入れて「Start」（初回は基準として保存）

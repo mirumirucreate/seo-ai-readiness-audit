@@ -645,7 +645,7 @@ if (competitors.length) {
         }
     };
     // Single-page comparisons are light, so several run at once; multi-page crawls run one at a time to stay within memory.
-    const parallel = (Number(pagesPerCompetitor) || 1) <= 1 ? 6 : 1;
+    const parallel = (Number(pagesPerCompetitor) || 1) <= 1 ? 4 : 1;
     await Promise.all(Array.from({ length: Math.min(parallel, competitors.length) }, worker));
 }
 const compResults = competitorResults.filter(Boolean);
