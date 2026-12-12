@@ -3,7 +3,7 @@
   "name": "seo-ai-readiness-audit",
   "title": "SEO & AI Search Monitor: Weekly Audit, Alerts + llms.txt",
   "description": "Schedule weekly SEO and AI search (GEO/AEO) audits for one or many sites. Get alerts in Slack/Discord when a score drops, a page turns noindex, an AI crawler (GPTBot, PerplexityBot…) gets blocked or links break. Plus llms.txt draft. Pay per page.",
-  "version": "0.3",
+  "version": "0.4",
   "input": "./input_schema.json",
   "dockerfile": "./Dockerfile",
   "storages": {
@@ -15,11 +15,13 @@
           "transformation": {
             "fields": [
               "site",
+              "role",
               "score",
               "scoreChange",
               "url",
               "newIssues",
               "issues",
+              "fixPrompt",
               "brokenLinks"
             ]
           },

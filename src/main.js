@@ -29,7 +29,11 @@ const {
     alertOn = 'regressions',
     scoreDropThreshold = 3,
     failOnRegression = false,
+    competitorUrls = [],
+    pagesPerCompetitor = 1,
+    generateFixPrompts = true,
 } = input;
+const MAX_COMPETITORS = 100;
 
 const ja = language === 'ja';
 const t = (en, jp) => (ja ? jp : en);
@@ -41,8 +45,13 @@ const sites = [...new Set(
         .filter(Boolean)
         .map((s) => s.trim()),
 )];
-const badUrl = sites.find((s) => !/^https?:\/\//i.test(s));
-if (!sites.length || badUrl) {
+const competitorsAll = [...new Set((Array.isArray(competitorUrls) ? competitorUrls : [])
+    .map((s) => (typeof s === 'string' ? s : s?.url)).filter(Boolean).map((s) => s.trim()))]
+    .filter((s) => !sites.includes(s));
+if (competitorsAll.length > MAX_COMPETITORS) log.warning(`Only the first ${MAX_COMPETITORS} competitor URLs are audited.`);
+const competitors = competitorsAll.slice(0, MAX_COMPETITORS);
+const badUrl = [...sites, ...competitors].find((s) => !/^https?:\/\//i.test(s));
+if ((!sites.length && !competitors.length) || badUrl) {
     await Actor.fail(t(
         `Enter at least one website URL starting with http:// or https://${badUrl ? ` (invalid: ${badUrl})` : ''}`,
         `http:// または https:// で始まるサイトURLを1つ以上入力してください${badUrl ? `（不正なURL: ${badUrl}）` : ''}`,
@@ -161,7 +170,9 @@ let spendingLimitReached = false;
 let totalCharged = 0;
 
 // ---------- audit one site ----------
-async function auditSite(siteUrl, index) {
+async function auditSite(siteUrl, index, role = 'site') {
+    const isCompetitor = role === 'competitor';
+    const pageLimit = isCompetitor ? Math.max(1, Math.min(50, Number(pagesPerCompetitor) || 1)) : maxPages;
     const origin = new URL(siteUrl).origin;
     const host = new URL(siteUrl).host;
 
@@ -200,7 +211,7 @@ async function auditSite(siteUrl, index) {
     const pageResults = [];
     const enqueued = new Set([normalizeUrl(siteUrl)]);
     // A separate, unnamed-per-run queue for each site so sites never share crawl state.
-    const queue = await RequestQueue.open(`site-${index}-${Date.now()}`);
+    const queue = await RequestQueue.open(`${role}-${index}-${Date.now()}`);
 
     const crawler = new CheerioCrawler({
         requestQueue: queue,
@@ -245,9 +256,16 @@ async function auditSite(siteUrl, index) {
                     collect(JSON.parse($(el).contents().text()));
                 } catch { /* invalid JSON-LD is reported as missing types */ }
             });
-            const imgsNoAlt = $('img').filter((_, el) => $(el).attr('alt') === undefined).length;
-            const textLength = $('body').clone().find('script,style,noscript').remove().end()
-                .text().replace(/\s+/g, ' ').trim().length;
+            const noAltImgs = $('img').filter((_, el) => $(el).attr('alt') === undefined);
+            const imgsNoAlt = noAltImgs.length;
+            const imagesWithoutAltSrc = noAltImgs.slice(0, 10).map((_, el) => {
+                try { return new URL($(el).attr('src') || $(el).attr('data-src') || '', url).href; } catch { return ''; }
+            }).get().filter(Boolean);
+            const bodyText = $('body').clone().find('script,style,noscript,svg').remove().end()
+                .text().replace(/\s+/g, ' ').trim();
+            const textLength = bodyText.length;
+            const h1Text = h1s.first().text().replace(/\s+/g, ' ').trim();
+            const h2s = $('h2').slice(0, 10).map((_, el) => $(el).text().replace(/\s+/g, ' ').trim()).get().filter(Boolean);
 
             if (!title) add('missing-title', 15, 'Missing <title>', '<title>がありません');
             else if (title.length < 10) add('title-too-short', 5, `Title too short (${title.length} chars)`, `タイトルが短すぎます（${title.length}文字）`);
@@ -283,7 +301,14 @@ async function auditSite(siteUrl, index) {
                 metaDescription: desc,
                 metaDescriptionLength: desc.length,
                 h1Count: h1s.length,
+                h1Text,
+                h2s,
                 imagesWithoutAlt: imgsNoAlt,
+                imagesWithoutAltSrc,
+                textExcerpt: bodyText.slice(0, 1500),
+                hasOpenGraph: ogTitle && ogImage,
+                htmlLang: lang || '',
+                role,
                 hasCanonical: !!canonical,
                 noindex,
                 structuredDataTypes: [...schemaTypes],
@@ -311,7 +336,7 @@ async function auditSite(siteUrl, index) {
                 transformRequestFunction: (req) => {
                     const key = normalizeUrl(req.url);
                     if (enqueued.has(key)) return req;
-                    if (enqueued.size >= maxPages) return false;
+                    if (enqueued.size >= pageLimit) return false;
                     enqueued.add(key);
                     return req;
                 },
@@ -376,7 +401,7 @@ async function auditSite(siteUrl, index) {
 
     // llms.txt draft
     let llmsTxtDraft = null;
-    if (generateLlmsTxt && n) {
+    if (generateLlmsTxt && n && !isCompetitor) {
         const home = pageResults.find((p) => new URL(p.url).pathname === '/') || pageResults[0];
         const name = (home?.siteName || home?.title || host).replace(/\s+/g, ' ').trim();
         const summaryLine = (home?.metaDescription || '').replace(/\s+/g, ' ').trim();
@@ -420,11 +445,11 @@ async function auditSite(siteUrl, index) {
 
     // compare with the previous run of the same site
     const key = stateKey(siteUrl);
-    const previous = stateStore ? await stateStore.getValue(key) : null;
+    const previous = stateStore && !isCompetitor ? await stateStore.getValue(key) : null;
     const changes = previous ? diff(previous, current) : [];
     const regressions = changes.filter((c) => c.severity === 'regression');
     const improvements = changes.filter((c) => c.severity === 'improvement');
-    const changeStatus = !stateStore ? 'not-monitored'
+    const changeStatus = !stateStore || isCompetitor ? 'not-monitored'
         : !previous ? 'baseline'
             : regressions.length ? 'regressed'
                 : improvements.length ? 'improved' : 'unchanged';
@@ -438,9 +463,24 @@ async function auditSite(siteUrl, index) {
     }
 
     // Save state only when the crawl was complete enough to be a fair baseline.
-    if (stateStore && n && !spendingLimitReached) await stateStore.setValue(key, current);
+    if (stateStore && !isCompetitor && n && !spendingLimitReached) await stateStore.setValue(key, current);
 
-    for (const p of pageResults) { delete p.codes; delete p.siteName; }
+    const homePage = pageResults.find((p) => new URL(p.url).pathname === '/') || pageResults.find((p) => normalizeUrl(p.url) === normalizeUrl(siteUrl)) || pageResults[0];
+    const home = homePage ? {
+        url: homePage.url, title: homePage.title, titleLength: homePage.titleLength,
+        metaDescription: homePage.metaDescription, metaDescriptionLength: homePage.metaDescriptionLength,
+        h1: homePage.h1Text, h2s: homePage.h2s, textLength: homePage.textLength,
+        structuredDataTypes: homePage.structuredDataTypes, hasOpenGraph: homePage.hasOpenGraph,
+        hasCanonical: homePage.hasCanonical, htmlLang: homePage.htmlLang, score: homePage.score,
+    } : null;
+    if (generateFixPrompts && !isCompetitor) {
+        for (const p of pageResults) {
+            p.fixSnippets = buildSnippets(p, origin);
+            p.fixPrompt = p.codes.length ? buildPrompt(p) : null;
+        }
+    }
+    const robotsFix = blockedSearchBots.length ? buildRobotsFix(blockedSearchBots) : null;
+    for (const p of pageResults) { delete p.codes; delete p.siteName; delete p.textExcerpt; }
 
     const summary = {
         site: origin,
@@ -469,8 +509,11 @@ async function auditSite(siteUrl, index) {
         topIssues: Object.entries(issueCounts).sort((a, b) => b[1] - a[1]).slice(0, 10)
             .map(([code, pages]) => ({ issue: label(code), pages })),
         worstPages: pageResults.slice(0, 10).map((p) => ({ url: p.url, score: p.score })),
+        role,
+        home,
+        robotsTxtFix: robotsFix,
     };
-    return { summary, pageResults, llmsTxtDraft, host };
+    return { summary, pageResults, llmsTxtDraft, host, role };
 }
 
 // ---------- change detection ----------
@@ -535,8 +578,26 @@ for (const [i, s] of sites.entries()) {
     log.info(`Auditing ${s} (${i + 1}/${sites.length})`);
     results.push(await auditSite(s, i));
 }
+const competitorResults = [];
+if (competitors.length) {
+    log.info(`Auditing ${competitors.length} competitor site(s), ${Math.max(1, Math.min(50, Number(pagesPerCompetitor) || 1))} page(s) each`);
+    let next = 0;
+    const worker = async () => {
+        while (next < competitors.length && !spendingLimitReached) {
+            const i = next++;
+            try {
+                const r = await auditSite(competitors[i], i, 'competitor');
+                competitorResults[i] = r;
+            } catch (e) {
+                log.warning(`Competitor failed: ${competitors[i]} — ${e.message}`);
+            }
+        }
+    };
+    await Promise.all(Array.from({ length: Math.min(4, competitors.length) }, worker));
+}
+const compResults = competitorResults.filter(Boolean);
 
-await Actor.pushData(results.flatMap((r) => r.pageResults));
+await Actor.pushData([...results, ...compResults].flatMap((r) => r.pageResults));
 const summaries = results.map((r) => r.summary);
 await Actor.setValue('SUMMARY', summaries.length === 1 ? summaries[0] : { sites: summaries });
 await Actor.setValue('CHANGES', summaries.map((s) => ({
@@ -549,7 +610,15 @@ await Actor.setValue('CHANGES', summaries.map((s) => ({
     aiReadinessScoreChange: s.aiReadinessScoreChange,
     changes: s.changes,
 })));
-await Actor.setValue('REPORT.html', renderHtml(summaries, results), { contentType: 'text/html; charset=utf-8' });
+const comparison = compResults.length ? buildComparison(results.map((r) => r.summary), compResults.map((r) => r.summary)) : null;
+if (comparison) {
+    await Actor.setValue('COMPARISON.csv', comparison.csv, { contentType: 'text/csv; charset=utf-8' });
+    await Actor.setValue('COMPARISON', { rows: comparison.rows, gaps: comparison.gaps });
+}
+if (generateFixPrompts && results.length) {
+    await Actor.setValue('FIX_PROMPTS.md', buildPromptsFile(results, comparison), { contentType: 'text/markdown; charset=utf-8' });
+}
+await Actor.setValue('REPORT.html', renderHtml(summaries, results, comparison), { contentType: 'text/html; charset=utf-8' });
 for (const [i, r] of results.entries()) {
     if (!r.llmsTxtDraft) continue;
     if (i === 0) await Actor.setValue('llms.txt', r.llmsTxtDraft, { contentType: 'text/plain; charset=utf-8' });
@@ -584,7 +653,7 @@ if (shouldAlert) {
     }
 }
 
-const statusMsg = summaries.map((s) => `${new URL(s.site).host}: SEO ${s.siteScore}, AI ${s.aiReadinessScore}, ${s.changeStatus}${s.regressions ? ` (${s.regressions} regressions)` : ''}`).join(' | ');
+const statusMsg = (comparison ? `${t('Compared with', '比較')} ${compResults.length} ${t('competitors', '競合')} | ` : '') + summaries.map((s) => `${new URL(s.site).host}: SEO ${s.siteScore}, AI ${s.aiReadinessScore}, ${s.changeStatus}${s.regressions ? ` (${s.regressions} regressions)` : ''}`).join(' | ');
 log.info(`Done. ${statusMsg}. ${totalCharged} pages charged.`);
 await Actor.setStatusMessage(statusMsg.slice(0, 900) || 'Done');
 
@@ -620,14 +689,187 @@ ${changes ? `<h2>${t('Changes since last check', '前回からの変化')}</h2><
 <h2>${t('Most common issues', 'よくある問題')}</h2><ul>${s.topIssues.map((i) => `<li>${esc(i.issue)} — ${i.pages} ${t('pages', 'ページ')}</li>`).join('') || `<li>${t('None', 'なし')}</li>`}</ul>
 <h2>${t('Pages (worst first)', 'ページ別（スコアの低い順）')}</h2><table><tr><th>${t('Score', '点')}</th><th>URL</th><th>${t('Issues', '問題点')}</th></tr>${rows}</table></section>`;
 }
-function renderHtml(summaries, res) {
+function renderHtml(summaries, res, comparison) {
     const overview = summaries.length > 1
         ? `<h1>${t('All sites', '全サイト')}</h1><table><tr><th>${t('Site', 'サイト')}</th><th>SEO</th><th>AI</th><th>${t('Status', '状態')}</th></tr>${summaries.map((s) => `<tr><td>${esc(s.site)}</td><td>${s.siteScore}${fmtDelta(s.siteScoreChange)}</td><td>${s.aiReadinessScore}${fmtDelta(s.aiReadinessScoreChange)}</td><td class="${s.changeStatus === 'regressed' ? 'bad' : s.changeStatus === 'improved' ? 'ok' : 'muted'}">${esc(s.changeStatus)}${s.regressions ? ` (${s.regressions})` : ''}</td></tr>`).join('')}</table>`
         : '';
     return `<!doctype html><html lang="${ja ? 'ja' : 'en'}"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <title>${t('SEO & AI Search Monitor', 'SEO・AI検索 監視レポート')}</title>
-<style>body{font-family:system-ui,sans-serif;max-width:960px;margin:24px auto;padding:0 16px;color:#222;line-height:1.5}h1{font-size:22px;margin-top:36px}h2{font-size:18px;margin-top:28px}.scores{display:flex;gap:32px;flex-wrap:wrap}.score{font-size:40px;font-weight:700}.score span{font-size:20px}.label{font-size:13px;color:#666}table{border-collapse:collapse;width:100%;font-size:14px}td,th{border-bottom:1px solid #ddd;padding:6px;text-align:left;vertical-align:top;word-break:break-word}ul{padding-left:20px}ul.plain{list-style:none;padding-left:0}.ok{color:#1a7f37}.bad{color:#cf222e}.muted{color:#666}.status{padding:8px 12px;border-radius:6px;background:#f3f4f6}.status.regressed{background:#ffebe9}.status.improved{background:#dafbe1}section+section{border-top:2px solid #ddd;margin-top:40px}</style>
+<style>body{font-family:system-ui,sans-serif;max-width:960px;margin:24px auto;padding:0 16px;color:#222;line-height:1.5}h1{font-size:22px;margin-top:36px}h2{font-size:18px;margin-top:28px}.scores{display:flex;gap:32px;flex-wrap:wrap}.score{font-size:40px;font-weight:700}.score span{font-size:20px}.label{font-size:13px;color:#666}table{border-collapse:collapse;width:100%;font-size:14px}td,th{border-bottom:1px solid #ddd;padding:6px;text-align:left;vertical-align:top;word-break:break-word}ul{padding-left:20px}ul.plain{list-style:none;padding-left:0}.ok{color:#1a7f37}.bad{color:#cf222e}.muted{color:#666}.status{padding:8px 12px;border-radius:6px;background:#f3f4f6}.status.regressed{background:#ffebe9}.status.improved{background:#dafbe1}section+section{border-top:2px solid #ddd;margin-top:40px}tr.me{background:#fff8c5}</style>
 <p class="muted">${t('SEO & AI Search Readiness Monitor', 'SEO・AI検索対応 監視レポート')} — ${new Date().toISOString().slice(0, 16).replace('T', ' ')} UTC</p>
 ${overview}
+${comparison ? renderComparison(comparison) : ''}
 ${res.map((r) => renderSite(r.summary, r.pageResults)).join('\n')}</html>`;
+}
+
+// ---------- fix snippets & improvement prompts ----------
+// Ready-to-paste code for problems that have one correct fix, and a prompt for ChatGPT / Claude /
+// Gemini for problems that need writing (titles, descriptions, FAQ, alt text). No AI API is used here.
+function attr(s) { return String(s ?? '').replace(/&/g, '&amp;').replace(/"/g, '&quot;').replace(/</g, '&lt;'); }
+function guessLang(p) {
+    if (p.htmlLang) return p.htmlLang;
+    return /[぀-ヿ一-龯]/.test(`${p.title}${p.textExcerpt}`) ? 'ja' : 'en';
+}
+function buildSnippets(p, origin) {
+    const out = [];
+    const codes = new Set(p.codes);
+    const isHome = new URL(p.url).pathname === '/';
+    if (codes.has('missing-viewport')) out.push({ issue: label('missing-viewport'), where: '<head>', code: '<meta name="viewport" content="width=device-width, initial-scale=1">' });
+    if (codes.has('missing-canonical')) out.push({ issue: label('missing-canonical'), where: '<head>', code: `<link rel="canonical" href="${attr(p.url)}">` });
+    if (codes.has('missing-lang')) out.push({ issue: label('missing-lang'), where: t('first line of the page', 'ページの先頭'), code: `<html lang="${guessLang(p)}">` });
+    if (codes.has('missing-og')) {
+        out.push({ issue: label('missing-og'), where: '<head>', code: [
+            `<meta property="og:title" content="${attr(p.title || p.h1Text)}">`,
+            `<meta property="og:description" content="${attr(p.metaDescription)}">`,
+            `<meta property="og:url" content="${attr(p.url)}">`,
+            '<meta property="og:type" content="website">',
+            `<meta property="og:image" content="${attr(origin)}/og-image.png">`,
+        ].join('\n') + `\n<!-- ${t('Replace og-image.png with a real 1200x630 image', 'og-image.png は実際の画像（1200×630）に差し替えてください')} -->` });
+    }
+    if (codes.has('no-structured-data')) {
+        const name = (p.siteName || p.title || new URL(origin).host).trim();
+        const data = isHome
+            ? { '@context': 'https://schema.org', '@graph': [
+                { '@type': 'WebSite', name, url: `${origin}/`, ...(p.metaDescription ? { description: p.metaDescription } : {}) },
+                { '@type': 'Organization', name, url: `${origin}/` },
+            ] }
+            : { '@context': 'https://schema.org', '@type': 'WebPage', name: p.title || p.h1Text, url: p.url, ...(p.metaDescription ? { description: p.metaDescription } : {}) };
+        out.push({ issue: label('no-structured-data'), where: '<head>', code: `<script type="application/ld+json">\n${JSON.stringify(data, null, 2)}\n</script>` });
+    }
+    if (codes.has('noindex')) out.push({ issue: label('noindex'), where: '<head>', code: t('Remove <meta name="robots" content="noindex"> (or the "X-Robots-Tag: noindex" response header) if this page should appear in Google and AI search.', 'このページを検索に出したい場合は <meta name="robots" content="noindex">（またはレスポンスヘッダーの X-Robots-Tag: noindex）を削除してください。') });
+    return out;
+}
+function buildRobotsFix(bots) {
+    return `${t('# Add to robots.txt to let AI search engines show your site in their answers', '# AI検索の回答にサイトを表示させるため、robots.txt に追加')}\n${bots.map((b) => `User-agent: ${b}\nAllow: /`).join('\n\n')}\n`;
+}
+function buildPrompt(p) {
+    const codes = new Set(p.codes);
+    const lines = [];
+    const L = (en, jp) => lines.push(t(en, jp));
+    L('You are an expert in SEO and AI search (ChatGPT search, Perplexity, Google AI Overviews). Improve this web page.',
+        'あなたはSEOとAI検索（ChatGPT検索・Perplexity・GoogleのAI概要）の専門家です。次のWebページを改善してください。');
+    lines.push('', `URL: ${p.url}`);
+    L(`Current title (${p.titleLength} chars): ${p.title || '(none)'}`, `現在のタイトル（${p.titleLength}文字）: ${p.title || '（なし）'}`);
+    L(`Current meta description (${p.metaDescriptionLength} chars): ${p.metaDescription || '(none)'}`, `現在のmeta description（${p.metaDescriptionLength}文字）: ${p.metaDescription || '（なし）'}`);
+    L(`H1: ${p.h1Text || '(none)'}`, `H1: ${p.h1Text || '（なし）'}`);
+    if (p.h2s.length) L(`H2 headings: ${p.h2s.join(' | ')}`, `H2見出し: ${p.h2s.join(' | ')}`);
+    L(`Structured data: ${p.structuredDataTypes.join(', ') || 'none'}`, `構造化データ: ${p.structuredDataTypes.join(', ') || 'なし'}`);
+    lines.push('', t('Problems found by an automated audit:', '自動診断で見つかった問題:'), ...p.issues.map((i) => `- ${i}`));
+    if (p.textExcerpt) lines.push('', t('Page text (excerpt):', 'ページ本文（抜粋）:'), '"""', p.textExcerpt, '"""');
+    lines.push('', t('Give me the following, ready to paste:', '次のものを、そのまま貼り付けられる形で出してください:'));
+    let n = 0;
+    const task = (en, jp) => lines.push(`${++n}. ${t(en, jp)}`);
+    task('A better <title> tag (50–60 characters) with the main search keyword near the start. Give 3 options.',
+        'より良い<title>タグ（全角30字前後）。主要な検索キーワードを前半に入れて3案。');
+    task('A meta description (120–155 characters) that makes people want to click. Give 2 options.',
+        'クリックしたくなるmeta description（全角80〜120字）を2案。');
+    if (codes.has('missing-h1') || codes.has('multiple-h1')) task('One clear H1 for this page.', 'このページにふさわしいH1を1つ。');
+    if (codes.has('no-structured-data')) task('A complete JSON-LD block with the schema.org type that fits this page best, filled with real values from the page.',
+        'このページに最も合うschema.orgタイプのJSON-LDを、ページの実際の内容で埋めた完成形で。');
+    if (codes.has('thin-content')) task('An outline of 3–5 sections to add so the page fully answers the visitor\'s question (heading + 1-line summary each).',
+        '訪問者の疑問に十分答えられるよう、追加すべきセクション3〜5個の構成（見出し＋1行の要約）。');
+    if (codes.has('images-without-alt') && p.imagesWithoutAltSrc.length) {
+        task(`Short, descriptive alt text for these images (guess from the file names and page topic): ${p.imagesWithoutAltSrc.join(' , ')}`,
+            `次の画像の短いalt属性（ファイル名とページ内容から推測）: ${p.imagesWithoutAltSrc.join(' , ')}`);
+    }
+    task('3 questions people ask about this topic, each with a 2–3 sentence answer, for an FAQ section that AI search engines can quote. Include FAQPage JSON-LD.',
+        'このテーマでよく聞かれる質問3つと、それぞれ2〜3文の回答（AI検索に引用されやすいFAQ用）。FAQPageのJSON-LDも付けて。');
+    lines.push('', t('Write in the same language as the page. Do not invent facts that are not on the page.', 'ページと同じ言語で書いてください。ページにない事実は作らないでください。'));
+    return lines.join('\n');
+}
+function buildPromptsFile(res, comparison) {
+    const out = [`# ${t('Fix prompts and code', '改善プロンプトと修正コード')}`, '',
+        t('Paste each prompt into ChatGPT, Claude or Gemini. Code blocks can be pasted into your site as they are.', '各プロンプトをChatGPT・Claude・Geminiに貼り付けて使ってください。コードはそのままサイトに貼り付けられます。'), ''];
+    for (const r of res) {
+        const s = r.summary;
+        out.push(`## ${s.site}`, '');
+        if (s.robotsTxtFix) out.push(`### robots.txt`, '', '```', s.robotsTxtFix.trim(), '```', '');
+        if (comparison && s.home) {
+            const top = comparison.rows.filter((x) => x.role === 'competitor' && x.homeTitle).slice(0, 10);
+            if (top.length) {
+                out.push(`### ${t('Homepage vs. competitors', 'トップページ × 競合')}`, '', '```', [
+                    t('You are an SEO copywriter. Here is my homepage and the homepages of my top competitors.', 'あなたはSEOコピーライターです。私のトップページと、上位の競合サイトのトップページです。'),
+                    '', `${t('My site', '自分のサイト')}: ${s.home.url}`, `Title: ${s.home.title}`, `Meta description: ${s.home.metaDescription}`, `H1: ${s.home.h1}`, '',
+                    t('Competitors:', '競合:'), ...top.map((c) => `- ${c.site}\n  Title: ${c.homeTitle}\n  Meta description: ${c.homeMetaDescription}\n  H1: ${c.homeH1}`), '',
+                    t('1. What do the competitors promise that I don\'t? List the gaps.', '1. 競合が打ち出していて、私が打ち出していないことは？差を箇条書きで。'),
+                    t('2. Write 3 new homepage titles and 2 meta descriptions that stand out from these competitors.', '2. 競合と差がつく、新しいトップページのタイトル3案とmeta description2案を。'),
+                    t('3. Suggest a new H1 and 3 H2 sections for my homepage.', '3. トップページの新しいH1と、H2セクション3つを提案して。'),
+                ].join('\n'), '```', '');
+            }
+        }
+        const pages = r.pageResults.filter((p) => p.fixPrompt || p.fixSnippets?.length).slice(0, 30);
+        for (const p of pages) {
+            out.push(`### ${p.url} (${t('score', 'スコア')} ${p.score})`, '');
+            for (const sn of p.fixSnippets || []) out.push(`**${sn.issue}** — ${t('paste into', '貼る場所')} ${sn.where}`, '', '```html', sn.code, '```', '');
+            if (p.fixPrompt) out.push(`**${t('Prompt', 'プロンプト')}**`, '', '```', p.fixPrompt, '```', '');
+        }
+    }
+    return out.join('\n');
+}
+
+// ---------- competitor comparison ----------
+function csvCell(v) {
+    const s = Array.isArray(v) ? v.join(' | ') : v == null ? '' : String(v);
+    return /[",\n\r]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s;
+}
+function buildComparison(own, comps) {
+    const all = [...own, ...comps];
+    const row = (s) => ({
+        role: s.role === 'competitor' ? 'competitor' : 'you',
+        site: s.site,
+        seoScore: s.siteScore,
+        aiReadinessScore: s.aiReadinessScore,
+        pagesAudited: s.pagesAudited,
+        homeTitle: s.home?.title ?? '',
+        homeTitleLength: s.home?.titleLength ?? 0,
+        homeMetaDescription: s.home?.metaDescription ?? '',
+        homeMetaDescriptionLength: s.home?.metaDescriptionLength ?? 0,
+        homeH1: s.home?.h1 ?? '',
+        homeH2s: s.home?.h2s ?? [],
+        homeTextLength: s.home?.textLength ?? 0,
+        structuredDataTypes: s.home?.structuredDataTypes ?? [],
+        hasOpenGraph: !!s.home?.hasOpenGraph,
+        hasCanonical: !!s.home?.hasCanonical,
+        hasLlmsTxt: s.hasLlmsTxt,
+        hasSitemap: s.hasSitemap,
+        blockedAiSearchCrawlers: s.blockedAiSearchCrawlers,
+        brokenInternalUrls: s.brokenInternalUrls.length,
+        topIssues: s.topIssues.slice(0, 5).map((i) => i.issue),
+    });
+    const rows = all.filter((s) => s.pagesAudited > 0).map(row).sort((a, b) => b.seoScore - a.seoScore || b.aiReadinessScore - a.aiReadinessScore);
+    rows.forEach((r, i) => { r.rank = i + 1; });
+    const cols = ['rank', 'role', 'site', 'seoScore', 'aiReadinessScore', 'pagesAudited', 'homeTitle', 'homeTitleLength', 'homeMetaDescription', 'homeMetaDescriptionLength', 'homeH1', 'homeH2s', 'homeTextLength', 'structuredDataTypes', 'hasOpenGraph', 'hasCanonical', 'hasLlmsTxt', 'hasSitemap', 'blockedAiSearchCrawlers', 'brokenInternalUrls', 'topIssues'];
+    const csv = `﻿${cols.join(',')}\n${rows.map((r) => cols.map((c) => csvCell(r[c])).join(',')).join('\n')}\n`;
+
+    // What most competitors have that you don't
+    const gaps = [];
+    const compRows = rows.filter((r) => r.role === 'competitor');
+    const N = compRows.length;
+    for (const me of rows.filter((r) => r.role === 'you')) {
+        const check = (has, en, jp) => {
+            const k = compRows.filter(has).length;
+            if (!has(me) && k > 0) gaps.push({ site: me.site, competitorsWithIt: k, competitors: N, message: t(`${k} of ${N} competitors ${en} — you don't`, `競合${N}社中${k}社が${jp}。あなたのサイトはまだです`) });
+        };
+        check((r) => r.hasLlmsTxt, 'publish llms.txt', 'llms.txtを公開しています');
+        check((r) => r.hasSitemap, 'have an XML sitemap', 'XMLサイトマップがあります');
+        check((r) => r.structuredDataTypes.length > 0, 'use structured data on the homepage', 'トップページに構造化データを入れています');
+        check((r) => r.hasOpenGraph, 'have Open Graph tags on the homepage', 'トップページにOGPを設定しています');
+        check((r) => r.hasCanonical, 'set a canonical link on the homepage', 'トップページにcanonicalを設定しています');
+        check((r) => r.homeMetaDescriptionLength > 0, 'have a homepage meta description', 'トップページにmeta descriptionがあります');
+        check((r) => r.blockedAiSearchCrawlers.length === 0, 'allow AI search crawlers', 'AI検索クローラーを許可しています');
+        const avgText = N ? Math.round(compRows.reduce((a, r) => a + r.homeTextLength, 0) / N) : 0;
+        if (N && me.homeTextLength < avgText * 0.5) {
+            gaps.push({ site: me.site, message: t(`Your homepage has ${me.homeTextLength} characters of text; competitors average ${avgText}`, `トップページの本文が${me.homeTextLength}文字。競合の平均は${avgText}文字です`) });
+        }
+        gaps.push({ site: me.site, message: t(`You rank #${me.rank} of ${rows.length} on SEO score`, `SEOスコアは${rows.length}サイト中${me.rank}位です`) });
+    }
+    return { rows, gaps, csv };
+}
+function renderComparison(c) {
+    const rows = c.rows.map((r) => `<tr class="${r.role === 'you' ? 'me' : ''}"><td>${r.rank}</td><td>${esc(r.site)}${r.role === 'you' ? ` <b>(${t('you', 'あなた')})</b>` : ''}</td><td>${r.seoScore}</td><td>${r.aiReadinessScore}</td><td>${r.hasLlmsTxt ? '✓' : '—'}</td><td>${r.structuredDataTypes.length ? '✓' : '—'}</td><td>${esc(r.homeTitle)}</td></tr>`).join('');
+    const gaps = c.gaps.map((g) => `<li>${esc(g.message)}</li>`).join('');
+    return `<section><h1>${t('You vs. competitors', '競合との比較')}</h1>
+${gaps ? `<ul>${gaps}</ul>` : ''}
+<p class="muted">${t('Full table: COMPARISON.csv in the key-value store (opens in Excel / Google Sheets).', '全項目の表は、キーバリューストアの COMPARISON.csv（Excel・Googleスプレッドシートで開けます）。')}</p>
+<table><tr><th>#</th><th>${t('Site', 'サイト')}</th><th>SEO</th><th>AI</th><th>llms.txt</th><th>${t('Schema', '構造化')}</th><th>${t('Homepage title', 'トップのタイトル')}</th></tr>${rows}</table></section>`;
 }

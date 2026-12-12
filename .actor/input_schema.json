@@ -8,7 +8,9 @@
       "type": "array",
       "editor": "stringList",
       "description": "One or more websites (home page URL), e.g. https://example.com. Only pages on the same hostname are crawled. Add all your client sites to monitor them in one scheduled run.",
-      "prefill": ["https://apify.com"]
+      "prefill": [
+        "https://apify.com"
+      ]
     },
     "startUrl": {
       "title": "Website URL (single site, legacy)",
@@ -23,6 +25,21 @@
       "maximum": 2000,
       "default": 50,
       "description": "Maximum number of pages to audit per website. You pay per audited page, so this also caps the cost of a run. Keep it the same between scheduled runs for fair comparisons."
+    },
+    "competitorUrls": {
+      "title": "Competitor websites (up to 100)",
+      "type": "array",
+      "editor": "stringList",
+      "sectionCaption": "Competitor comparison",
+      "description": "Optional. Paste up to 100 competitor home page URLs. Each one is audited and compared with your site in COMPARISON.csv (open in Excel or Google Sheets): SEO and AI search scores, rank, homepage title, meta description, H1, H2s, structured data, llms.txt, sitemap, blocked AI crawlers and top issues. You also get a list of what most competitors have that you don't."
+    },
+    "pagesPerCompetitor": {
+      "title": "Pages per competitor",
+      "type": "integer",
+      "minimum": 1,
+      "maximum": 50,
+      "default": 1,
+      "description": "1 = home page only (fastest and cheapest). Increase to compare more of each competitor's site. Each audited page is charged like your own pages."
     },
     "monitorChanges": {
       "title": "Compare with the previous run",
@@ -42,8 +59,16 @@
       "title": "Send alert when",
       "type": "string",
       "editor": "select",
-      "enum": ["regressions", "changes", "always"],
-      "enumTitles": ["Something got worse", "Anything changed", "Every run"],
+      "enum": [
+        "regressions",
+        "changes",
+        "always"
+      ],
+      "enumTitles": [
+        "Something got worse",
+        "Anything changed",
+        "Every run"
+      ],
       "default": "regressions",
       "description": "When to call the alert webhook."
     },
@@ -74,12 +99,25 @@
       "default": true,
       "description": "Build a ready-to-publish llms.txt file from the crawled pages (saved as the \"llms.txt\" record in the key-value store)."
     },
+    "generateFixPrompts": {
+      "title": "Fix prompts and ready-to-paste code",
+      "type": "boolean",
+      "default": true,
+      "sectionCaption": "Fixes",
+      "description": "For every page with problems: ready-to-paste HTML / JSON-LD / robots.txt fixes, plus a prompt you can paste into ChatGPT, Claude or Gemini to get a better title, meta description, FAQ and more, written from the page's real content. All collected in FIX_PROMPTS.md."
+    },
     "language": {
       "title": "Report language",
       "type": "string",
       "editor": "select",
-      "enum": ["en", "ja"],
-      "enumTitles": ["English", "日本語"],
+      "enum": [
+        "en",
+        "ja"
+      ],
+      "enumTitles": [
+        "English",
+        "日本語"
+      ],
       "default": "en",
       "description": "Language of the issue texts, alerts and the HTML report."
     }

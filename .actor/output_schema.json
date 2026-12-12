@@ -31,6 +31,18 @@
       "description": "Ready-to-publish llms.txt generated from the crawled pages (first site).",
       "template": "{{links.apiDefaultKeyValueStoreUrl}}/records/llms.txt",
       "type": "string"
+    },
+    "fixPrompts": {
+      "title": "Fix prompts and code",
+      "description": "Ready-to-paste fixes and AI prompts for each page with problems (Markdown).",
+      "template": "{{links.apiDefaultKeyValueStoreUrl}}/records/FIX_PROMPTS.md",
+      "type": "string"
+    },
+    "comparison": {
+      "title": "Competitor comparison (CSV)",
+      "description": "One row per site: you and every competitor, ranked. Opens in Excel and Google Sheets.",
+      "template": "{{links.apiDefaultKeyValueStoreUrl}}/records/COMPARISON.csv",
+      "type": "string"
     }
   }
 }
