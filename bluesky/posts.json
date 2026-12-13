@@ -140,20 +140,56 @@
     "text": "New guide: check Core Web Vitals for many pages at once. LCP, INP and CLS thresholds, why lab tests show TBT instead of INP, and a simple routine: one URL per template, mobile first. https://mirumirucreate.github.io/seo-ai-readiness-audit/core-web-vitals-bulk-check.html\n\n#SEO #WebPerf"
   },
   {
+    "date": "2026-12-15",
+    "text": "New guide: compare your site with 100 competitors in one spreadsheet. Homepage titles, H1s, structured data, llms.txt, AI crawler access, and the gaps that matter. https://mirumirucreate.github.io/seo-ai-readiness-audit/competitor-seo-comparison.html\n\n#SEO #GEO"
+  },
+  {
+    "date": "2026-12-16",
+    "text": "Quick win from comparing 90 SaaS homepages: most had structured data, Open Graph and a canonical tag. If your homepage has none of the three, that's 15 minutes of work most of your market already did.\n\n#SEO"
+  },
+  {
     "date": "2026-12-17",
     "text": "#ad 3 signs your crawler is blocked: 429 errors after a few hundred requests, CAPTCHAs, or pages that load in your browser but come back empty from your server. Add delays first, then try a proxy pool. Free plan to test: https://www.webshare.io/?referral_code=k3rkgjck5jy4\n\n#WebScraping"
+  },
+  {
+    "date": "2026-12-18",
+    "text": "Don't ask ChatGPT \"improve my SEO\" with nothing else. Give it the page's title, description, headings, text and the problems found, then ask for titles, descriptions and FAQ answers. My audit tool writes that prompt for every page: https://apify.com/mirumiru_miru17/seo-ai-readiness-audit\n\n#SEO #AI"
+  },
+  {
+    "date": "2026-12-19",
+    "text": "Reading competitor homepage titles side by side is underrated. If the top 10 all promise the same thing, a different angle stands out in Google and in AI answers.\n\n#SEO #Copywriting"
+  },
+  {
+    "date": "2026-12-20",
+    "text": "Hiring signals are sales signals. A company posting 5 new engineering jobs is growing. This tool pulls open jobs from Greenhouse, Lever, Ashby and more, with a new-jobs-only mode for daily feeds: https://apify.com/mirumiru_miru17/career-site-jobs\n\n#Sales #Recruiting"
   },
   {
     "date": "2026-12-21",
     "text": "New guide: podcast transcripts for SEO. Search engines and AI assistants can't use audio alone. Give each episode its own page with a summary, headings and the full transcript. https://mirumirucreate.github.io/seo-ai-readiness-audit/podcast-transcripts-seo.html\n\n#SEO #Podcast"
   },
   {
+    "date": "2026-12-22",
+    "text": "Some competitors block simple crawlers completely. That says nothing about their SEO. When you compare sites, leave them out of the averages instead of counting them as zero.\n\n#SEO"
+  },
+  {
+    "date": "2026-12-23",
+    "text": "Missing JSON-LD on a page? You don't need a plugin to start. A basic WebPage or Organization block with the real title, description and URL is enough. My audit tool generates it, ready to paste: https://apify.com/mirumiru_miru17/seo-ai-readiness-audit\n\n#SEO #StructuredData"
+  },
+  {
     "date": "2026-12-24",
     "text": "New guide: getting blocked while scraping? What 403, 429 and CAPTCHAs mean, what to try first for free, and when proxies are actually worth it. https://mirumirucreate.github.io/seo-ai-readiness-audit/scraping-blocked-proxies.html\n\n#WebScraping"
   },
   {
+    "date": "2026-12-26",
+    "text": "Year-end check for your site, 5 minutes: robots.txt still allows AI search crawlers, sitemap loads, no surprise noindex, llms.txt still there, top pages return 200. Do it before the January traffic comes back.\n\n#SEO #GEO"
+  },
+  {
     "date": "2026-12-28",
     "text": "New guide: a website migration SEO checklist. Map every old URL to a new one with a 301, remove staging noindex on launch day, check canonicals and the sitemap, and compare with a baseline for weeks. https://mirumirucreate.github.io/seo-ai-readiness-audit/site-migration-seo-checklist.html\n\n#SEO"
+  },
+  {
+    "date": "2026-12-30",
+    "text": "Job boards: Greenhouse, Lever and Ashby publish job data through public APIs that the careers pages themselves use. No scraping tricks needed. One tool for 6 systems, one format: https://apify.com/mirumiru_miru17/career-site-jobs\n\n#JobBoard"
   },
   {
     "date": "2027-01-04",
