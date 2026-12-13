@@ -1,0 +1,65 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>How to Compare Your Site with 100 Competitors (SEO and AI Search) in One Spreadsheet</title>
+<meta name="description" content="What to compare on competitor homepages, how to spot the gaps that matter for Google and AI search, and how to turn the results into ready-to-paste fixes and AI prompts.">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<header><a href="./">Site Visibility Guides</a></header>
+<main>
+<p class="meta">Updated December 2026 · Written by the developer of the tool mentioned below (<a href="disclosure.html">disclosure</a>)</p>
+<h1>How to compare your site with 100 competitors (SEO and AI search) in one spreadsheet</h1>
+
+<p>"How does our site compare?" is one of the first questions every client asks an SEO agency. Answering it for three competitors is easy. Answering it for a whole market, every agency, every shop, every SaaS in the niche, usually means hours of opening tabs and copying titles into a spreadsheet.</p>
+
+<p>This guide shows what is worth comparing, how to read the results, and how to turn them into fixes you can paste.</p>
+
+<h2>What to compare on each competitor</h2>
+<table>
+<tr><th>What</th><th>Why it matters</th></tr>
+<tr><td>Homepage title, meta description and H1</td><td>Shows how each competitor positions itself and which keywords it targets. Patterns across 50+ sites reveal what the market expects.</td></tr>
+<tr><td>H2 headings</td><td>The topics competitors cover on their main page. Missing topics are content gaps.</td></tr>
+<tr><td>Structured data (JSON-LD)</td><td>Helps search engines and AI assistants understand who you are and what you offer.</td></tr>
+<tr><td>llms.txt, sitemap, robots.txt</td><td>Whether AI search crawlers can find and read the site.</td></tr>
+<tr><td>Open Graph and canonical tags</td><td>Basic technical SEO that most serious competitors have.</td></tr>
+<tr><td>Amount of text on the homepage</td><td>A very thin homepage gives search engines and AI tools little to work with.</td></tr>
+</table>
+
+<h2>How to read the results</h2>
+<ul>
+<li><strong>Look for what most competitors have and you don't.</strong> If 70 of 90 competitors use structured data on their homepage and you don't, that is a clear, fixable gap.</li>
+<li><strong>Read the top 10 titles side by side.</strong> If they all promise the same thing, a different angle can make your result stand out.</li>
+<li><strong>Ignore sites that block automated visits.</strong> Some large sites refuse simple crawlers. That says nothing about their SEO.</li>
+<li><strong>Don't copy.</strong> Use competitors to find gaps and patterns, then write your own words.</li>
+</ul>
+
+<div class="note">Scores are a starting point, not the goal. A site with a lower technical score can still win if it answers the visitor's question better. Use the comparison to find quick technical wins, then spend your time on content.</div>
+
+<h2>From comparison to fixes</h2>
+<p>A comparison is only useful if it turns into changes on the site. Two kinds of fixes come out of it:</p>
+<ul>
+<li><strong>Fixes with one right answer:</strong> a missing canonical tag, Open Graph tags, a basic JSON-LD block, robots.txt lines that let AI search crawlers in. These can be generated as code and pasted.</li>
+<li><strong>Fixes that need writing:</strong> better titles, meta descriptions, headings and FAQ answers. These work well with ChatGPT, Claude or Gemini, if you give the AI the page's real content and the competitors' wording instead of a blank prompt.</li>
+</ul>
+
+<h2>Do it for 100 sites in about a minute</h2>
+<p>I built <strong>SEO &amp; AI Search Monitor</strong> on the Apify Store. Paste your site and up to 100 competitor URLs, and it creates <code>COMPARISON.csv</code>, one ranked row per site with SEO and AI search scores, homepage title, meta description, H1, H2s, structured data, llms.txt, sitemap, blocked AI crawlers and top issues. It opens in Excel and Google Sheets. You also get a gap list, such as "60 of 88 competitors publish llms.txt — you don't".</p>
+<p>For your own pages, it writes <code>FIX_PROMPTS.md</code>: ready-to-paste HTML, JSON-LD and robots.txt fixes, plus a prompt for ChatGPT, Claude or Gemini that already contains the page's content, the problems found and your competitors' homepage wording. No AI API key is needed, and you pay per page audited. See the current price on the tool's Pricing tab.</p>
+<p><a class="cta" href="https://apify.com/mirumiru_miru17/seo-ai-readiness-audit">Open the tool on Apify</a></p>
+
+<h2>Summary</h2>
+<ul>
+<li>Compare titles, descriptions, headings, structured data and AI search readiness across the whole market.</li>
+<li>Focus on what most competitors have that you don't.</li>
+<li>Paste the technical fixes as code. Use AI with real page content for the writing.</li>
+<li>Re-run the comparison after changes to see where you moved.</li>
+</ul>
+
+<p>Related guides: <a href="ai-crawler-robots-txt-check.html">Is your robots.txt blocking ChatGPT, Perplexity or Claude?</a> · <a href="llms-txt-guide.html">What is llms.txt?</a></p>
+</main>
+<footer>© 2026 Site Visibility Guides · <a href="disclosure.html">Disclosure</a> · <a href="https://bsky.app/profile/mirumiru77.bsky.social">Follow on Bluesky</a></footer>
+</body>
+</html>
